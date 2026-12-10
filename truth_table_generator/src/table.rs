@@ -1,7 +1,8 @@
 //! Truth table generation and classification.
 //!
-//! PLACEHOLDER — owned by Reed (Table Generator & Equivalence Checker).
-//! Minimal version so the CLI's `table` command works.
+//! PLACEHOLDER — owned by Isaac (Table Generator & Equivalence Checker).
+//! Generates all varaible assignments, evaluates formulas and classifies
+//! them as tautologies, contradictions, or contingencies.
 
 use crate::ast::Expr;
 use crate::evaluator::{Assignment, eval};
@@ -94,5 +95,68 @@ impl TruthTable {
             out.push('\n');
         }
         out
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::parse;
+
+    #[test]
+    fn assignments_generate_all_combinations() {
+        let vars = vec!["p".to_string(), "q".to_string()];
+        let rows = assignments(&vars);
+
+        assert_eq!(rows.len(), 4);
+
+        assert_eq!(rows[0]["p"], false);
+        assert_eq!(rows[0]["q"], false);
+
+        assert_eq!(rows[1]["p"], false);
+        assert_eq!(rows[1]["q"], true);
+
+        assert_eq!(rows[2]["p"], true);
+        assert_eq!(rows[2]["q"], false);
+
+        assert_eq!(rows[3]["p"], true);
+        assert_eq!(rows[3]["q"], true);
+    }
+
+    #[test]
+    fn identifies_tautology() {
+        let expr = parse("p | !p").unwrap();
+        assert_eq!(
+            TruthTable::new(&expr).classify(),
+            Classification::Tautology
+        );
+    }
+
+    #[test]
+    fn identifies_contradiction() {
+        let expr = parse("p & !p").unwrap();
+        assert_eq!(
+            TruthTable::new(&expr).classify(),
+            Classification::Contradiction
+        );
+    }
+
+    #[test]
+    fn identifies_contingency() {
+        let expr = parse("p -> q").unwrap();
+        assert_eq!(
+            TruthTable::new(&expr).classify(),
+            Classification::Contingency
+        );
+    }
+
+    #[test]
+    fn constants_generate_one_row() {
+        let expr = parse("T").unwrap();
+        let table = TruthTable::new(&expr);
+
+        assert_eq!(table.rows.len(), 1);
+        assert_eq!(table.classify(), Classification::Tautology);
     }
 }
