@@ -54,10 +54,10 @@ Exit status: `0` success, `1` formulas not equivalent (`equiv` only), `2` bad in
 | File | Owner | Contents |
 |---|---|---|
 | `src/parser.rs` | Aiden | Lexer and recursive descent parser |
-| `src/ast.rs` | Isaac | Shared `Expr` type and printing |
-| `src/evaluator.rs` | Isaac | Evaluates a formula under one assignment |
-| `src/table.rs` | Reed | Truth tables and classification |
-| `src/equivalence.rs` | Reed | Equivalence checking |
+| `src/ast.rs` | Reed | Shared `Expr` type and printing |
+| `src/evaluator.rs` | Reed | Evaluates a formula under one assignment |
+| `src/table.rs` | Isaac | Truth tables and classification |
+| `src/equivalence.rs` | Isaac | Equivalence checking |
 | `src/transform.rs` | Cayden | Rewrites, chained with static (generics) and dynamic (trait objects) dispatch |
 | `src/cli.rs`, `src/main.rs` | Cayden | Command-line front end |
 | `tests/` | Cayden | End-to-end tests of the whole pipeline |
