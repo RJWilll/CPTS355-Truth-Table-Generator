@@ -24,6 +24,15 @@
 //! | true     | `T`     | `⊤`         | `\top`                                            |
 //! | false    | `F`     | `⊥`         | `\bot`                                            |
 //!
+//! BICONDITIONAL (not enabled yet): the commented-out code marked `IFF` in
+//! this file adds `<->`, `↔`, `⇔`, `\iff`, `\leftrightarrow` and
+//! `\Leftrightarrow` as the loosest-binding operator, one level above implies:
+//!   iff     := implies ( "<->" implies )*     left-associative
+//! To turn it on, uncomment each `IFF` block, add an `Iff(Box<Expr>, Box<Expr>)`
+//! variant and an `Expr::iff` constructor in `ast.rs`, and handle `Iff` in the
+//! evaluator (`a == b`), in `Display` (precedence 0, printed as ` <-> `) and
+//! in the rewrites in `transform.rs`.
+//!
 //! A LaTeX command is a backslash followed by letters, so `\neg p` needs the
 //! space (`\negp` is read as the unknown command `\negp`), just as in LaTeX.
 
@@ -53,6 +62,7 @@ enum Tok {
     And,
     Or,
     Implies,
+    // IFF: Iff,
     LParen,
     RParen,
     End,
@@ -74,6 +84,13 @@ fn lex(input: &str) -> Result<Vec<(Tok, usize)>, ParseError> {
             '&' | '∧' => Tok::And,
             '|' | '∨' => Tok::Or,
             '→' | '⇒' | '⊃' => Tok::Implies,
+            // IFF: '↔' | '⇔' => Tok::Iff,
+            // IFF: "<->" is the only token that starts with '<', so this arm
+            // cannot clash with "->".
+            // '<' if chars.get(i + 1) == Some(&'-') && chars.get(i + 2) == Some(&'>') => {
+            //     i += 2;
+            //     Tok::Iff
+            // }
             '⊤' => Tok::Const(true),
             '⊥' => Tok::Const(false),
             '\\' => {
@@ -125,6 +142,7 @@ fn latex_command(name: &str) -> Option<Tok> {
         "land" | "wedge" => Tok::And,
         "lor" | "vee" => Tok::Or,
         "to" | "rightarrow" | "Rightarrow" | "implies" | "supset" => Tok::Implies,
+        // IFF: "iff" | "leftrightarrow" | "Leftrightarrow" => Tok::Iff,
         "top" => Tok::Const(true),
         "bot" => Tok::Const(false),
         _ => return None,
@@ -156,6 +174,16 @@ impl Parser {
             position: self.here(),
         }
     }
+
+    // IFF: new lowest precedence level, above implies.
+    // fn iff(&mut self) -> Result<Expr, ParseError> {
+    //     let mut lhs = self.implies()?;
+    //     while *self.peek() == Tok::Iff {
+    //         self.bump();
+    //         lhs = Expr::iff(lhs, self.implies()?);
+    //     }
+    //     Ok(lhs)
+    // }
 
     fn implies(&mut self) -> Result<Expr, ParseError> {
         let lhs = self.or()?;
@@ -205,7 +233,7 @@ impl Parser {
             }
             Tok::LParen => {
                 self.bump();
-                let e = self.implies()?;
+                let e = self.implies()?; // IFF: change to self.iff()?
                 if *self.peek() != Tok::RParen {
                     return Err(self.error("expected ')'"));
                 }
@@ -224,7 +252,7 @@ pub fn parse(input: &str) -> Result<Expr, ParseError> {
         toks: lex(input)?,
         pos: 0,
     };
-    let e = p.implies()?;
+    let e = p.implies()?; // IFF: change to p.iff()?
     if *p.peek() != Tok::End {
         return Err(p.error("unexpected token after formula"));
     }
