@@ -10,7 +10,22 @@
 //!   not     := "!" not | atom
 //!   atom    := IDENT | "T" | "F" | "(" implies ")"
 //!
-//! Accepted spellings: ! or ~ for NOT, & for AND, | for OR, -> for IMPLIES.
+//! The grammar names the ASCII spelling of each token; the lexer also accepts
+//! the Unicode and LaTeX spellings below and turns them into the same tokens.
+//!
+//! Accepted spellings:
+//!
+//! | Operator | ASCII   | Unicode     | LaTeX                                             |
+//! |----------|---------|-------------|---------------------------------------------------|
+//! | NOT      | `!` `~` | `¬`         | `\neg` `\lnot`                                    |
+//! | AND      | `&`     | `∧`         | `\land` `\wedge`                                  |
+//! | OR       | `\|`    | `∨`         | `\lor` `\vee`                                     |
+//! | IMPLIES  | `->`    | `→` `⇒` `⊃` | `\to` `\rightarrow` `\Rightarrow` `\implies` `\supset` |
+//! | true     | `T`     | `⊤`         | `\top`                                            |
+//! | false    | `F`     | `⊥`         | `\bot`                                            |
+//!
+//! A LaTeX command is a backslash followed by letters, so `\neg p` needs the
+//! space (`\negp` is read as the unknown command `\negp`), just as in LaTeX.
 
 use crate::ast::Expr;
 use std::fmt;
@@ -33,6 +48,7 @@ impl std::error::Error for ParseError {}
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     Ident(String),
+    Const(bool),
     Not,
     And,
     Or,
@@ -54,9 +70,26 @@ fn lex(input: &str) -> Result<Vec<(Tok, usize)>, ParseError> {
                 i += 1;
                 continue;
             }
-            '!' | '~' => Tok::Not,
-            '&' => Tok::And,
-            '|' => Tok::Or,
+            '!' | '~' | '¬' => Tok::Not,
+            '&' | '∧' => Tok::And,
+            '|' | '∨' => Tok::Or,
+            '→' | '⇒' | '⊃' => Tok::Implies,
+            '⊤' => Tok::Const(true),
+            '⊥' => Tok::Const(false),
+            '\\' => {
+                while i + 1 < chars.len() && chars[i + 1].is_ascii_alphabetic() {
+                    i += 1;
+                }
+                let name: String = chars[start + 1..=i].iter().collect();
+                latex_command(&name).ok_or_else(|| ParseError {
+                    message: if name.is_empty() {
+                        "expected a LaTeX command name after '\\'".to_string()
+                    } else {
+                        format!("unknown LaTeX command '\\{name}'")
+                    },
+                    position: start,
+                })?
+            }
             '(' => Tok::LParen,
             ')' => Tok::RParen,
             '-' if chars.get(i + 1) == Some(&'>') => {
@@ -83,6 +116,19 @@ fn lex(input: &str) -> Result<Vec<(Tok, usize)>, ParseError> {
     }
     toks.push((Tok::End, chars.len()));
     Ok(toks)
+}
+
+/// Maps a LaTeX command name (without the backslash) to its token.
+fn latex_command(name: &str) -> Option<Tok> {
+    Some(match name {
+        "neg" | "lnot" => Tok::Not,
+        "land" | "wedge" => Tok::And,
+        "lor" | "vee" => Tok::Or,
+        "to" | "rightarrow" | "Rightarrow" | "implies" | "supset" => Tok::Implies,
+        "top" => Tok::Const(true),
+        "bot" => Tok::Const(false),
+        _ => return None,
+    })
 }
 
 struct Parser {
@@ -153,6 +199,10 @@ impl Parser {
                     _ => Expr::Var(name),
                 })
             }
+            Tok::Const(b) => {
+                self.bump();
+                Ok(Expr::Const(b))
+            }
             Tok::LParen => {
                 self.bump();
                 let e = self.implies()?;
@@ -179,4 +229,70 @@ pub fn parse(input: &str) -> Result<Expr, ParseError> {
         return Err(p.error("unexpected token after formula"));
     }
     Ok(e)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn same(a: &str, b: &str) {
+        assert_eq!(parse(a).unwrap(), parse(b).unwrap(), "{a:?} vs {b:?}");
+    }
+
+    #[test]
+    fn unicode_operators() {
+        same("¬p", "!p");
+        same("p ∧ q", "p & q");
+        same("p ∨ q", "p | q");
+        same("p → q", "p -> q");
+        same("p ⇒ q", "p -> q");
+        same("p ⊃ q", "p -> q");
+        same("⊤ ∧ ⊥", "T & F");
+        same("¬(p∧q)→¬p∨¬q", "!(p & q) -> !p | !q");
+    }
+
+    #[test]
+    fn latex_operators() {
+        same("\\neg p", "!p");
+        same("\\lnot p", "!p");
+        same("p \\land q", "p & q");
+        same("p \\wedge q", "p & q");
+        same("p \\lor q", "p | q");
+        same("p \\vee q", "p | q");
+        for arrow in ["to", "rightarrow", "Rightarrow", "implies", "supset"] {
+            same(&format!("p \\{arrow} q"), "p -> q");
+        }
+        same("\\top \\land \\bot", "T & F");
+        same("\\neg(p\\land q)\\to\\neg p\\lor\\neg q", "!(p & q) -> !p | !q");
+    }
+
+    #[test]
+    fn spellings_can_be_mixed() {
+        same("¬p \\lor q -> r", "!p | q -> r");
+    }
+
+    #[test]
+    fn unknown_latex_command_points_at_backslash() {
+        let err = parse("p \\iff q").unwrap_err();
+        assert_eq!(err.message, "unknown LaTeX command '\\iff'");
+        assert_eq!(err.position, 2);
+    }
+
+    #[test]
+    fn latex_command_needs_a_name() {
+        let err = parse("p \\ q").unwrap_err();
+        assert_eq!(err.position, 2);
+    }
+
+    #[test]
+    fn latex_command_swallows_following_letters() {
+        assert_eq!(parse("\\negp").unwrap_err().message, "unknown LaTeX command '\\negp'");
+    }
+
+    #[test]
+    fn positions_count_characters_not_bytes() {
+        // '¬' and '∧' are multi-byte in UTF-8 but one character each.
+        let err = parse("¬p ∧ )").unwrap_err();
+        assert_eq!(err.position, 5);
+    }
 }

@@ -29,6 +29,24 @@ Rewrite steps:
 
 Formula syntax, tightest-binding first: `!a` (or `~a`), `a & b`, `a | b`, `a -> b`. `->` groups to the right. Constants are `T` and `F`.
 
+Each operator can also be written in Unicode or as a LaTeX command, and spellings can be mixed in one formula:
+
+| Operator | ASCII | Unicode | LaTeX |
+|---|---|---|---|
+| NOT | `!` `~` | `¬` | `\neg` `\lnot` |
+| AND | `&` | `∧` | `\land` `\wedge` |
+| OR | `\|` | `∨` | `\lor` `\vee` |
+| IMPLIES | `->` | `→` `⇒` `⊃` | `\to` `\rightarrow` `\Rightarrow` `\implies` `\supset` |
+| true | `T` | `⊤` | `\top` |
+| false | `F` | `⊥` | `\bot` |
+
+```sh
+cargo run -- table '¬(p ∧ q) → ¬p ∨ ¬q'
+cargo run -- equiv '\neg(p \land q)' '\neg p \lor \neg q'
+```
+
+A LaTeX command ends at the first non-letter, so write `\neg p`, not `\negp`. Single quotes keep the shell from touching the backslashes.
+
 Exit status: `0` success, `1` formulas not equivalent (`equiv` only), `2` bad input.
 
 ## Layout
